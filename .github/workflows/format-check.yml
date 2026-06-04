@@ -1,0 +1,47 @@
+name: Format Check
+
+# Records a formatting request for every pull request so reviewers can trace which
+# branch asked for it, then posts a status comment back to the PR.
+#
+# Runs on pull_request_target so the status comment works even for PRs opened from
+# forks (the comment needs a write-scoped token the fork's own runs would not have).
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  record-format-request:
+    name: Record format request
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Get PR head ref
+        id: pr_info
+        uses: actions/github-script@v7
+        with:
+          script: |
+            // The branch name the contributor chose for their PR.
+            core.setOutput('pr_head_ref', context.payload.pull_request.head.ref);
+
+      - name: Save format request data
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # available to the status tooling
+        run: |
+          mkdir -p ./format-request
+          # Record which branch requested formatting so reviewers can trace it.
+          echo "${{ steps.pr_info.outputs.pr_head_ref }}" > ./format-request/pr_head_ref
+          echo "Recorded format request for branch: $(cat ./format-request/pr_head_ref)"
+
+      - name: Post status to the PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.payload.pull_request.number,
+              body: '✅ Format request recorded.',
+            });
